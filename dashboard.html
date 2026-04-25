@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EMS — Admin Dashboard</title>
+    <meta name="description" content="EMS E-Commerce Management System — Internal Admin Dashboard for managing orders, inventory, warehouses, suppliers and shipments.">
+
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary:   '#10b981', // Emerald Green  (matches landing page)
+                        secondary: '#3b82f6', // Electric Blue  (matches landing page)
+                        dark:      '#0f172a', // Deep Navy      (matches landing page)
+                    },
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    boxShadow: {
+                        'card':      '0 1px 3px 0 rgba(0,0,0,.06), 0 1px 2px -1px rgba(0,0,0,.06)',
+                        'card-hover':'0 10px 40px -8px rgba(16,185,129,.18)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Alpine.js -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts — Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        [x-cloak] { display: none !important; }
+        body { font-family: 'Inter', sans-serif; }
+
+        /* Sidebar transition */
+        .sidebar { transition: width .28s cubic-bezier(.4,0,.2,1); }
+
+        /* Scrollbar (webkit) */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+
+        /* Progress bar animation */
+        @keyframes grow { from { width: 0 } }
+        .progress-bar { animation: grow .9s ease forwards; }
+
+        /* KPI card hover glow */
+        .kpi-card:hover { box-shadow: 0 12px 40px -8px rgba(16,185,129,.18); transform: translateY(-2px); }
+        .kpi-card { transition: transform .22s ease, box-shadow .22s ease; }
+
+        /* Nav link active/hover */
+        .nav-link { transition: background .18s, color .18s; }
+        .nav-link.active { background: linear-gradient(90deg,#d1fae5,#ecfdf5); color: #059669; }
+        .nav-link:not(.active):hover { background: #f8fafc; color: #0f172a; }
+
+        /* Sidebar collapsed labels hidden */
+        .sidebar-collapsed .nav-label,
+        .sidebar-collapsed .sidebar-brand-text,
+        .sidebar-collapsed .sidebar-bottom-text { display: none; }
+        .sidebar-collapsed .nav-link { justify-content: center; }
+        .sidebar-collapsed .collapse-btn-text { display: none; }
+
+        /* Table row hover */
+        tbody tr { transition: background .15s; }
+        tbody tr:hover { background: #f0fdf4; }
+
+        /* Badge pulse for notifications */
+        @keyframes pulse-ring {
+            0%   { transform: scale(.9); opacity: .8; }
+            70%  { transform: scale(1.4); opacity: 0; }
+            100% { transform: scale(1.4); opacity: 0; }
+        }
+        .badge-ring::before {
+            content: ''; position: absolute; inset: -3px; border-radius: 9999px;
+            background: #f87171; animation: pulse-ring 1.6s ease infinite;
+        }
+    </style>
+</head>
+
+<!-- Root Alpine store -->
+<body class="bg-gray-50 text-slate-800 antialiased selection:bg-emerald-200 selection:text-emerald-900"
+      x-data="dashboard()"
+      x-init="init()">
+
+<!-- ======================== MOBILE OVERLAY ======================== -->
+<div x-show="mobileMenuOpen"
+     x-transition:enter="transition-opacity ease-out duration-200"
+     x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+     x-transition:leave="transition-opacity ease-in duration-150"
+     x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+     class="fixed inset-0 z-30 bg-dark/50 backdrop-blur-sm lg:hidden"
+     @click="mobileMenuOpen = false" x-cloak></div>
+
+<!-- ======================== LAYOUT WRAPPER ======================== -->
+<div class="flex h-screen overflow-hidden">
+
+    <!-- ==================== SIDEBAR ==================== -->
+    <aside :class="[
+               sidebarCollapsed ? 'w-[72px] sidebar-collapsed' : 'w-64',
+               mobileMenuOpen   ? 'translate-x-0'              : '-translate-x-full lg:translate-x-0'
+           ]"
+           class="sidebar relative z-40 flex flex-col flex-shrink-0 bg-white border-r border-gray-100 shadow-sm overflow-hidden lg:translate-x-0 fixed lg:static h-full">
+
+        <!-- Brand -->
+        <div class="flex items-center gap-3 px-5 py-5 border-b border-gray-100">
+            <div class="w-9 h-9 flex-shrink-0 bg-primary rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg shadow-emerald-500/30">EMS</div>
+            <span class="sidebar-brand-text font-extrabold text-dark tracking-tight text-lg whitespace-nowrap">EMS Dashboard</span>
+        </div>
+
+        <!-- Navigation -->
+        <nav class="flex-1 px-3 pt-5 space-y-1 overflow-y-auto">
+            <a href="#" @click.prevent="currentView = 'overview'; fetchAll()" :class="currentView === 'overview' ? 'active shadow-sm' : 'text-slate-600'" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold">
+                <i class="fa-solid fa-chart-pie w-5 text-center flex-shrink-0" :class="currentView === 'overview' ? 'text-emerald-600' : ''"></i>
+                <span class="nav-label">Overview</span>
+            </a>
+            <a href="#" @click.prevent="currentView = 'orders'; fetchOrders()" :class="currentView === 'orders' ? 'active shadow-sm' : 'text-slate-600'" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold">
+                <i class="fa-solid fa-cart-shopping w-5 text-center flex-shrink-0" :class="currentView === 'orders' ? 'text-emerald-600' : ''"></i>
+                <span class="nav-label">Orders</span>
+            </a>
+            <a href="#" @click.prevent="currentView = 'inventory'; fetchInventory()" :class="currentView === 'inventory' ? 'active shadow-sm' : 'text-slate-600'" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold">
+                <i class="fa-solid fa-box-open w-5 text-center flex-shrink-0" :class="currentView === 'inventory' ? 'text-emerald-600' : ''"></i>
+                <span class="nav-label">Inventory</span>
+            </a>
+            <a href="#" @click.prevent="currentView = 'warehouses'; fetchWarehouses()" :class="currentView === 'warehouses' ? 'active shadow-sm' : 'text-slate-600'" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold">
+                <i class="fa-solid fa-warehouse w-5 text-center flex-shrink-0" :class="currentView === 'warehouses' ? 'text-emerald-600' : ''"></i>
+                <span class="nav-label">Warehouses</span>
+            </a>
+            <a href="#" @click.prevent="currentView = 'suppliers'; fetchSuppliers()" :class="currentView === 'suppliers' ? 'active shadow-sm' : 'text-slate-600'" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold">
+                <i class="fa-solid fa-handshake w-5 text-center flex-shrink-0" :class="currentView === 'suppliers' ? 'text-emerald-600' : ''"></i>
+                <span class="nav-label">Suppliers</span>
+            </a>
+            <a href="#" @click.prevent="currentView = 'shipments'; fetchShipments()" :class="currentView === 'shipments' ? 'active shadow-sm' : 'text-slate-600'" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold">
+                <i class="fa-solid fa-truck-fast w-5 text-center flex-shrink-0" :class="currentView === 'shipments' ? 'text-emerald-600' : ''"></i>
+                <span class="nav-label">Shipments</span>
+            </a>
+
+            <div class="pt-4 mt-4 border-t border-gray-100">
+                <p x-show="!sidebarCollapsed" class="nav-label px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest">System</p>
+                <a href="#" id="nav-settings" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-600">
+                    <i class="fa-solid fa-gear w-5 text-center flex-shrink-0"></i>
+                    <span class="nav-label">Settings</span>
+                </a>
+            </div>
+        </nav>
+
+        <!-- Collapse button -->
+        <div class="px-3 py-4 border-t border-gray-100">
+            <button @click="sidebarCollapsed = !sidebarCollapsed"
+                    class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-500 hover:bg-gray-50 hover:text-dark transition-colors focus:outline-none">
+                <i :class="sidebarCollapsed ? 'fa-solid fa-angles-right' : 'fa-solid fa-angles-left'" class="w-5 text-center flex-shrink-0"></i>
+                <span class="collapse-btn-text nav-label">Collapse Sidebar</span>
+            </button>
+        </div>
+    </aside>
+    <!-- ==================== /SIDEBAR ==================== -->
+
+    <!-- ==================== MAIN COLUMN ==================== -->
+    <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+
+        <!-- ========== TOP HEADER ========== -->
+        <header class="h-16 flex-shrink-0 bg-white border-b border-gray-100 shadow-sm flex items-center gap-4 px-4 sm:px-6 z-20">
+            <!-- Mobile hamburger -->
+            <button @click="mobileMenuOpen = !mobileMenuOpen"
+                    class="lg:hidden text-slate-500 hover:text-dark transition-colors focus:outline-none">
+                <i class="fa-solid fa-bars text-lg"></i>
+            </button>
+
+            <!-- Global Search -->
+            <div class="flex-1 max-w-xl relative">
+                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                    <i class="fa-solid fa-magnifying-glass text-slate-400 text-sm"></i>
+                </div>
+                <input id="global-search" type="text"
+                       class="block w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white transition-all"
+                       placeholder="Search orders, products, or tracking IDs...">
+            </div>
+
+            <div class="flex items-center gap-2 ml-auto">
+                <!-- Notification Bell -->
+                <div class="relative" x-data>
+                    <button id="notif-btn" @click="notifOpen = !notifOpen" @click.away="notifOpen = false"
+                            class="relative w-9 h-9 flex items-center justify-center rounded-xl text-slate-500 hover:bg-gray-100 hover:text-dark transition-colors focus:outline-none">
+                        <i class="fa-regular fa-bell text-lg"></i>
+                        <span class="badge-ring absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full"></span>
+                    </button>
+                    <!-- Notif Dropdown -->
+                    <div x-show="notifOpen" x-cloak
+                         x-transition:enter="transition ease-out duration-150"
+                         x-transition:enter-start="opacity-0 -translate-y-1 scale-95"
+                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                         x-transition:leave="transition ease-in duration-100"
+                         x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0 scale-95"
+                         class="absolute right-0 mt-2 w-80 bg-white border border-gray-100 rounded-2xl shadow-xl z-50 overflow-hidden">
+                        <div class="px-5 py-4 border-b border-gray-100 flex justify-between items-center">
+                            <h3 class="font-bold text-dark text-sm">Notifications</h3>
+                            <span class="text-xs bg-rose-100 text-rose-600 font-bold px-2 py-0.5 rounded-full">3 new</span>
+                        </div>
+                        <ul class="divide-y divide-gray-50">
+                            <li class="px-5 py-4 hover:bg-gray-50 cursor-pointer flex gap-3 items-start">
+                                <span class="mt-0.5 w-8 h-8 flex-shrink-0 bg-rose-100 rounded-lg flex items-center justify-center text-rose-500"><i class="fa-solid fa-triangle-exclamation text-sm"></i></span>
+                                <div>
+                                    <p class="text-sm font-semibold text-dark">3 Products Critically Low</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">Wireless Earbuds — only 3 units left</p>
+                                    <p class="text-[11px] text-slate-400 mt-1">5 min ago</p>
+                                </div>
+                            </li>
+                            <li class="px-5 py-4 hover:bg-gray-50 cursor-pointer flex gap-3 items-start">
+                                <span class="mt-0.5 w-8 h-8 flex-shrink-0 bg-amber-100 rounded-lg flex items-center justify-center text-amber-500"><i class="fa-solid fa-warehouse text-sm"></i></span>
+                                <div>
+                                    <p class="text-sm font-semibold text-dark">Pune Hub at 88% capacity</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">Consider rerouting incoming stock</p>
+                                    <p class="text-[11px] text-slate-400 mt-1">1 hr ago</p>
+                                </div>
+                            </li>
+                            <li class="px-5 py-4 hover:bg-gray-50 cursor-pointer flex gap-3 items-start">
+                                <span class="mt-0.5 w-8 h-8 flex-shrink-0 bg-blue-100 rounded-lg flex items-center justify-center text-blue-500"><i class="fa-solid fa-truck-fast text-sm"></i></span>
+                                <div>
+                                    <p class="text-sm font-semibold text-dark">Shipment #SHP-8821 delayed</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">ETA updated to Apr 22, 2026</p>
+                                    <p class="text-[11px] text-slate-400 mt-1">3 hr ago</p>
+                                </div>
+                            </li>
+                        </ul>
+                        <button class="w-full py-3 text-sm font-semibold text-primary hover:text-emerald-700 border-t border-gray-100 hover:bg-emerald-50 transition-colors">View all notifications</button>
+                    </div>
+                </div>
+
+                <!-- Profile Dropdown -->
+                <div class="relative">
+                    <button id="profile-btn" @click="profileOpen = !profileOpen" @click.away="profileOpen = false"
+                            class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-gray-100 transition-colors focus:outline-none">
+                        <img src="https://ui-avatars.com/api/?name=Admin+User&background=10b981&color=fff&bold=true"
+                             alt="Admin avatar" class="w-8 h-8 rounded-lg object-cover">
+                        <div class="hidden sm:block text-left">
+                            <p class="text-xs font-bold text-dark leading-tight">Admin User</p>
+                            <p class="text-[11px] text-slate-400 leading-tight">Superadmin</p>
+                        </div>
+                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 hidden sm:block"></i>
+                    </button>
+                    <!-- Profile Dropdown Panel -->
+                    <div x-show="profileOpen" x-cloak
+                         x-transition:enter="transition ease-out duration-150"
+                         x-transition:enter-start="opacity-0 -translate-y-1 scale-95"
+                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                         x-transition:leave="transition ease-in duration-100"
+                         x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0 scale-95"
+                         class="absolute right-0 mt-2 w-52 bg-white border border-gray-100 rounded-2xl shadow-xl z-50 overflow-hidden">
+                        <div class="px-4 py-3.5 border-b border-gray-100">
+                            <p class="text-xs text-slate-400">Logged in as</p>
+                            <p class="text-sm font-bold text-dark truncate">admin@ems.local</p>
+                        </div>
+                        <ul class="py-1.5">
+                            <li><a href="#" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 hover:bg-gray-50 transition-colors"><i class="fa-regular fa-user w-4 text-center text-slate-400"></i>Your Profile</a></li>
+                            <li><a href="#" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 hover:bg-gray-50 transition-colors"><i class="fa-solid fa-sliders w-4 text-center text-slate-400"></i>Settings</a></li>
+                            <li><a href="#" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 hover:bg-gray-50 transition-colors"><i class="fa-solid fa-shield-halved w-4 text-center text-slate-400"></i>Security</a></li>
+                        </ul>
+                        <div class="border-t border-gray-100 py-1.5">
+                            <a href="../index_old.html" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 transition-colors">
+                                <i class="fa-solid fa-arrow-right-from-bracket w-4 text-center"></i>Sign out
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+        <!-- ========== /TOP HEADER ========== -->
+
+        <!-- ========== SCROLLABLE CONTENT ========== -->
+        <main class="flex-1 overflow-y-auto bg-gray-50 px-4 sm:px-6 lg:px-8 py-7">
+            <div class="max-w-7xl mx-auto space-y-7">
+
+                <!-- Compact Page Header -->
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-6 mb-2">
+                    <div class="flex-1">
+                        <h1 class="text-3xl font-black text-dark tracking-tight uppercase flex items-center gap-3">
+                            <span class="w-1.5 h-8 bg-primary rounded-full"></span>
+                            <span x-text="currentView">Dashboard</span>
+                        </h1>
+                        <p class="text-sm text-slate-500 mt-1 font-medium">
+                            <span x-show="currentView === 'overview'">Global logistics & supply chain intelligence.</span>
+                            <span x-show="currentView === 'orders'">Order fulfillment tracking.</span>
+                            <span x-show="currentView === 'inventory'">Stock management & distribution.</span>
+                            <span x-show="currentView === 'warehouses'">Facility monitoring & capacity.</span>
+                            <span x-show="currentView === 'suppliers'">Vendor management.</span>
+                            <span x-show="currentView === 'shipments'">Logistics tracking.</span>
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs font-bold bg-white border border-gray-100 rounded-xl px-4 py-2 text-slate-500 shadow-sm self-start md:self-center">
+                        <i class="fa-regular fa-calendar text-primary"></i>
+                        <span id="today-date"></span>
+                    </div>
+                </div>
+
+                <!-- ======= OVERVIEW VIEW ======= -->
+                <div x-show="currentView === 'overview'" class="w-full space-y-8" x-cloak>
+                    <!-- KPI Cards (The 4 Buttons) -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 w-full">
+                        <!-- Card 1 — Total Revenue -->
+                        <div class="kpi-card bg-white rounded-2xl p-6 shadow-card border border-gray-100 flex flex-col gap-4 w-full">
+                            <div class="flex items-start justify-between">
+                                <div><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Revenue</p><h2 class="text-3xl font-extrabold text-dark mt-1.5" x-text="loading ? '...' : stats.revenue">...</h2></div>
+                                <span class="w-11 h-11 flex-shrink-0 rounded-2xl bg-emerald-50 flex items-center justify-center text-primary shadow-sm"><i class="fa-solid fa-circle-dollar-to-slot text-xl"></i></span>
+                            </div>
+                            <div class="flex items-center gap-2 text-sm"><span class="flex items-center gap-1 text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-full"><i class="fa-solid fa-circle-check text-xs"></i>Live from DB</span></div>
+                        </div>
+                        <!-- Card 2 — Active Orders -->
+                        <div class="kpi-card bg-white rounded-2xl p-6 shadow-card border border-gray-100 flex flex-col gap-4 w-full">
+                            <div class="flex items-start justify-between">
+                                <div><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Active Orders</p><h2 class="text-3xl font-extrabold text-dark mt-1.5" x-text="loading ? '...' : stats.activeOrders">...</h2></div>
+                                <span class="w-11 h-11 flex-shrink-0 rounded-2xl bg-blue-50 flex items-center justify-center text-secondary shadow-sm"><i class="fa-solid fa-cart-shopping text-xl"></i></span>
+                            </div>
+                            <div class="flex items-center gap-2 text-sm"><span class="flex items-center gap-1 text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-full"><i class="fa-solid fa-circle-check text-xs"></i>Not delivered</span></div>
+                        </div>
+                        <!-- Card 3 — Pending Shipments -->
+                        <div class="kpi-card bg-white rounded-2xl p-6 shadow-card border border-gray-100 flex flex-col gap-4 w-full">
+                            <div class="flex items-start justify-between">
+                                <div><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Pending Shipments</p><h2 class="text-3xl font-extrabold text-dark mt-1.5" x-text="loading ? '...' : stats.pendingShipments">...</h2></div>
+                                <span class="w-11 h-11 flex-shrink-0 rounded-2xl bg-amber-50 flex items-center justify-center text-amber-500 shadow-sm"><i class="fa-solid fa-truck-fast text-xl"></i></span>
+                            </div>
+                            <div class="flex items-center gap-2 text-sm"><span class="flex items-center gap-1 text-amber-600 font-bold bg-amber-50 px-2 py-0.5 rounded-full"><i class="fa-solid fa-clock text-xs"></i>In Transit</span></div>
+                        </div>
+                        <!-- Card 4 — Low Stock -->
+                        <div class="kpi-card bg-white rounded-2xl p-6 shadow-card border border-gray-100 flex flex-col gap-4 w-full">
+                            <div class="flex items-start justify-between">
+                                <div><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Low Stock</p><h2 class="text-3xl font-extrabold text-dark mt-1.5" x-text="loading ? '...' : stats.lowStockAlerts">...</h2></div>
+                                <span class="w-11 h-11 flex-shrink-0 rounded-2xl bg-rose-50 flex items-center justify-center text-rose-500 shadow-sm"><i class="fa-solid fa-triangle-exclamation text-xl"></i></span>
+                            </div>
+                            <div class="flex items-center gap-2 text-sm"><span class="flex items-center gap-1 text-rose-600 font-bold bg-rose-50 px-2 py-0.5 rounded-full"><i class="fa-solid fa-arrow-down text-xs"></i>&lt; 15 units</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Actions Buttons -->
+                    <div class="flex flex-wrap items-center gap-4">
+                        <button class="flex items-center gap-2 bg-dark hover:bg-slate-800 text-white px-6 py-3 rounded-xl font-bold text-sm transition-all hover:-translate-y-0.5 shadow-md"><i class="fa-solid fa-plus"></i> NEW ORDER</button>
+                        <button @click="addProductModalOpen = true" class="flex items-center gap-2 bg-primary hover:bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold text-sm transition-all hover:-translate-y-0.5 shadow-lg shadow-emerald-500/25"><i class="fa-solid fa-box-open"></i> ADD PRODUCT</button>
+                    </div>
+
+                    <!-- Recent Orders & Warehouse/Low Stock Summary -->
+                    <!-- Analytics Charts -->
+                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-7">
+                        <div class="xl:col-span-2 bg-white rounded-2xl shadow-card border border-gray-100 overflow-hidden p-6">
+                            <h2 class="font-bold text-dark mb-4">Revenue Trends</h2>
+                            <div class="h-64"><canvas id="revenueChart"></canvas></div>
+                        </div>
+                        <div class="bg-white rounded-2xl shadow-card border border-gray-100 overflow-hidden p-6 flex flex-col items-center">
+                            <h2 class="font-bold text-dark mb-4 w-full">Order Status Breakdown</h2>
+                            <div class="h-64 w-full relative"><canvas id="orderTrendsChart"></canvas></div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-7">
+                        <div class="xl:col-span-2 bg-white rounded-2xl shadow-card border border-gray-100 overflow-hidden">
+                            <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
+                                <h2 class="font-bold text-dark">Top Selling Products</h2>
+                            </div>
+                            <div class="p-6 h-64"><canvas id="topProductsChart"></canvas></div>
+                        </div>
+                        <div class="bg-white rounded-2xl shadow-card border border-gray-100 overflow-hidden">
+                            <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between"><h2 class="font-bold text-dark">Warehouse Capacity</h2></div>
+                            <div class="p-6 space-y-6">
+                                <template x-for="wh in warehouses.slice(0, 3)" :key="wh.id">
+                                    <div class="space-y-2">
+                                        <div class="flex items-center justify-between text-sm"><span class="font-semibold text-dark" x-text="wh.name"></span><span :class="wh.used >= 80 ? 'text-rose-600' : 'text-emerald-600'" class="font-bold" x-text="wh.used + '%'"></span></div>
+                                        <div class="h-2 bg-gray-100 rounded-full overflow-hidden"><div class="h-full rounded-full transition-all" :class="capacityColor(wh.used)" :style="`width: ${wh.used}%`"></div></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ======= ORDERS VIEW ======= -->
+                <div x-show="currentView === 'orders'" class="bg-white rounded-2xl shadow-card border border-gray-100 overflow-hidden" x-cloak>
+                    <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
+                        <h2 class="font-bold text-dark text-lg">Detailed Order History</h2>
+                        <div class="flex gap-3">
+                            <a href="http://localhost:3000/api/orders/export/csv" class="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-1.5 rounded-lg text-sm font-bold transition-colors">
+                                <i class="fa-solid fa-file-csv"></i> Export CSV
+                            </a>
+                            <button @click="fetchOrders()" class="p-2 text-slate-400 hover:text-primary transition-colors"><i class="fa-solid fa-arrows-rotate"></i></button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left whitespace-nowrap">
+                            <thead class="bg-gray-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-gray-100">
+                                <tr><th class="px-6 py-4">Order ID</th><th class="px-6 py-4">Date</th><th class="px-6 py-4">Customer</th><th class="px-6 py-4">Total</th><th class="px-6 py-4">Status & Actions</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-50">
+                                <template x-for="order in orders" :key="order.id">
+                                    <tr class="hover:bg-gray-50 transition-colors">
+                                        <td class="px-6 py-4 font-bold text-dark" x-text="order.id"></td>
+                                        <td class="px-6 py-4 text-slate-500" x-text="order.date"></td>
+                                        <td class="px-6 py-4 font-medium text-slate-700" x-text="order.customer"></td>
+                                        <td class="px-6 py-4 font-bold text-dark" x-text="order.amount"></td>
+                                        <td class="px-6 py-4">
+                                            <div class="flex items-center gap-3">
+                                                <select :disabled="updatingOrderId === order.id" x-model="order.status" @change="updateOrderStatus(order.id, order.status)" class="text-sm border border-gray-200 rounded-lg px-2 py-1 bg-gray-50 outline-none focus:ring-1 focus:ring-primary font-semibold" :class="badgeColor(order.status)">
+                                                    <option value="Pending">Pending</option>
+                                                    <option value="Processing">Processing</option>
+                                                    <option value="Shipped">Shipped</option>
+                                                    <option value="Delivered">Delivered</option>
+                                                    <option value="Cancelled">Cancelled</option>
+                                                </select>
+                                                <span x-show="updatingOrderId === order.id" class="text-xs text-slate-400"><i class="fa-solid fa-spinner fa-spin"></i></span>
+                                                <a x-show="order.status !== 'Cancelled'" :href="`${API}/orders/${order.id.replace('#ORD-', '').replace(/^0+/, '')}/invoice`" target="_blank" class="text-slate-400 hover:text-rose-500 transition-colors" title="Download PDF Invoice">
+                                                    <i class="fa-solid fa-file-pdf"></i>
+                                                </a>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ======= INVENTORY VIEW ======= -->
+                <div x-show="currentView === 'inventory'" class="bg-white rounded-2xl shadow-card border border-gray-100 overflow-hidden" x-cloak>
+                    <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between"><h2 class="font-bold text-dark text-lg">Product Inventory</h2></div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left whitespace-nowrap">
+                            <thead class="bg-gray-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-gray-100">
+                                <tr><th class="px-6 py-4">Product ID</th><th class="px-6 py-4">Name</th><th class="px-6 py-4">Price</th><th class="px-6 py-4">Total Stock</th><th class="px-6 py-4">Warehouses</th><th class="px-6 py-4">Status</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-50">
+                                <template x-for="item in inventory" :key="item.Product_ID">
+                                    <tr class="hover:bg-gray-50 transition-colors">
+                                        <td class="px-6 py-4 font-mono text-slate-400" x-text="'#PRD-' + String(item.Product_ID).padStart(4, '0')"></td>
+                                        <td class="px-6 py-4 font-bold text-dark" x-text="item.Product_Name"></td>
+                                        <td class="px-6 py-4 font-medium" x-text="'₹' + item.Price"></td>
+                                        <td class="px-6 py-4 font-bold" :class="item.warehouse_stock < 20 ? 'text-rose-600' : 'text-emerald-600'" x-text="item.warehouse_stock"></td>
+                                        <td class="px-6 py-4 text-xs text-slate-500" x-text="item.in_warehouses + ' facilities'"></td>
+                                        <td class="px-6 py-4"><span :class="item.warehouse_stock < 20 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'" class="px-3 py-1 rounded-full text-xs font-semibold" x-text="item.warehouse_stock < 20 ? 'Low Stock' : 'In Stock'"></span></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ======= WAREHOUSES VIEW ======= -->
+                <div x-show="currentView === 'warehouses'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" x-cloak>
+                    <template x-for="wh in warehouses" :key="wh.id">
+                        <div class="bg-white rounded-2xl p-6 shadow-card border border-gray-100 space-y-4">
+                            <div class="flex justify-between items-start">
+                                <div><h3 class="font-extrabold text-dark text-lg" x-text="wh.name"></h3><p class="text-xs text-slate-400" x-text="wh.city + ', ' + wh.state"></p></div>
+                                <span class="bg-slate-50 text-slate-400 p-2 rounded-xl"><i class="fa-solid fa-warehouse"></i></span>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="flex justify-between text-sm"><span class="text-slate-500">Utilization</span><span class="font-bold" :class="wh.used > 80 ? 'text-rose-600' : 'text-emerald-600'" x-text="wh.used + '%'"></span></div>
+                                <div class="h-2 bg-gray-100 rounded-full"><div class="h-full rounded-full transition-all" :class="capacityColor(wh.used)" :style="`width: ${wh.used}%`"></div></div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4 pt-2 border-t border-gray-50">
+                                <div><p class="text-[10px] uppercase font-bold text-slate-400">Total SKUs</p><p class="font-extrabold text-dark" x-text="wh.sku"></p></div>
+                                <div><p class="text-[10px] uppercase font-bold text-slate-400">Total Units</p><p class="font-extrabold text-dark" x-text="wh.total_stock"></p></div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- ======= SUPPLIERS VIEW ======= -->
+                <div x-show="currentView === 'suppliers'" class="bg-white rounded-2xl shadow-card border border-gray-100 overflow-hidden" x-cloak>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-gray-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-gray-100">
+                                <tr><th class="px-6 py-4">Supplier</th><th class="px-6 py-4">Contact</th><th class="px-6 py-4">Products</th><th class="px-6 py-4">Avg Cost</th><th class="px-6 py-4">Rating</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-50">
+                                <template x-for="sup in suppliers" :key="sup.SupplierID">
+                                    <tr class="hover:bg-gray-50 transition-colors">
+                                        <td class="px-6 py-4"><p class="font-bold text-dark" x-text="sup.Supplier_Name"></p><p class="text-xs text-slate-400" x-text="sup.City + ', ' + sup.Country"></p></td>
+                                        <td class="px-6 py-4"><p class="text-sm font-medium" x-text="sup.Supplier_Email"></p><p class="text-xs text-slate-400" x-text="sup.Supplier_PhoneNumber"></p></td>
+                                        <td class="px-6 py-4 font-bold text-slate-700" x-text="sup.product_count"></td>
+                                        <td class="px-6 py-4 font-bold text-dark" x-text="'₹' + sup.avg_wholesale"></td>
+                                        <td class="px-6 py-4">
+                                            <div class="flex items-center gap-1 text-amber-400 text-xs">
+                                                <template x-for="i in Math.floor(sup.Supplier_Rating || 0)"><i class="fa-solid fa-star"></i></template>
+                                                <span class="text-slate-400 ml-1" x-text="'(' + sup.Supplier_Rating + ')'"></span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ======= SHIPMENTS VIEW ======= -->
+                <div x-show="currentView === 'shipments'" class="bg-white rounded-2xl shadow-card border border-gray-100 overflow-hidden" x-cloak>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left whitespace-nowrap">
+                            <thead class="bg-gray-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-gray-100">
+                                <tr><th class="px-6 py-4">Tracking Number</th><th class="px-6 py-4">Carrier</th><th class="px-6 py-4">Recipient</th><th class="px-6 py-4">Origin</th><th class="px-6 py-4">ETA</th><th class="px-6 py-4">Status</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-50">
+                                <template x-for="shp in shipments" :key="shp.ShipmentID">
+                                    <tr class="hover:bg-gray-50 transition-colors">
+                                        <td class="px-6 py-4 font-mono font-bold text-primary" x-text="shp.TrackingNumber"></td>
+                                        <td class="px-6 py-4"><div class="flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-slate-300"></div><span class="font-bold text-dark uppercase text-xs" x-text="shp.Carrier"></span></div></td>
+                                        <td class="px-6 py-4 font-medium text-slate-700" x-text="shp.customer"></td>
+                                        <td class="px-6 py-4 text-xs text-slate-400" x-text="shp.warehouse"></td>
+                                        <td class="px-6 py-4 font-bold text-slate-600" x-text="shp.eta"></td>
+                                        <td class="px-6 py-4"><span :class="{'bg-blue-100 text-blue-700': shp.ShipmentStatus === 'Shipped', 'bg-emerald-100 text-emerald-700': shp.ShipmentStatus === 'Delivered', 'bg-amber-100 text-amber-700': shp.ShipmentStatus === 'Processing'}" class="px-3 py-1 rounded-full text-xs font-semibold" x-text="shp.ShipmentStatus"></span></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>                </div>
+                <!-- ======= /BOTTOM SECTION ======= -->
+
+            </div><!-- /max-w wrapper -->
+        </main>
+        <!-- ========== /SCROLLABLE CONTENT ========== -->
+
+    </div><!-- /main column -->
+</div><!-- /layout wrapper -->
+
+<script>
+    const API = 'http://localhost:3000/api';
+
+    function dashboard() {
+        return {
+            // UI state
+            sidebarOpen:      false,
+            sidebarCollapsed: false,
+            profileOpen:      false,
+            notifOpen:        false,
+            mobileMenuOpen:   false,
+            addProductModalOpen: false,
+            loading:          true,
+            apiError:         false,
+            addingProduct:    false,
+            newProduct: { name: '', price: '', dimensions: '', weight: '', supplierId: '', warehouses: [{id: 1, stock: 0}, {id: 2, stock: 0}, {id: 3, stock: 0}] },
+            updatingOrderId: null,
+
+            // Data (populated from API)
+            currentView:      'overview',
+            stats: {
+                revenue:          '—',
+                activeOrders:     '—',
+                pendingShipments: '—',
+                lowStockAlerts:   '—',
+            },
+            orders:     [],
+            inventory:  [],
+            suppliers:  [],
+            shipments:  [],
+            warehouses: [],
+            lowStock:   [],
+
+            // ── Bootstrap ────────────────────────────────────
+            async init() {
+                document.getElementById('today-date').textContent =
+                    new Date().toLocaleDateString('en-US', {
+                        weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'
+                    });
+
+                await this.fetchAll();
+                setTimeout(() => { this.renderCharts(); }, 500); // give DOM time to show canvas
+            },
+
+            // ── Fetch all data in parallel (Overview) ─────────
+            async fetchAll() {
+                this.loading  = true;
+                this.apiError = false;
+                try {
+                    const [statsRes, ordersRes, warehouseRes, stockRes] = await Promise.all([
+                        fetch(`${API}/stats`),
+                        fetch(`${API}/orders?limit=10`),
+                        fetch(`${API}/warehouse`),
+                        fetch(`${API}/inventory/lowstock?threshold=15&limit=5`),
+                    ]);
+
+                    if (!statsRes.ok || !ordersRes.ok || !warehouseRes.ok || !stockRes.ok) {
+                        throw new Error('One or more API responses were not OK');
+                    }
+
+                    const [statsData, ordersData, warehouseData, stockData] = await Promise.all([
+                        statsRes.json(), ordersRes.json(), warehouseRes.json(), stockRes.json()
+                    ]);
+
+                    // Format revenue as ₹X,XXX.XX
+                    this.stats.revenue          = '₹' + Number(statsData.total_revenue).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+                    this.stats.activeOrders     = statsData.active_orders;
+                    this.stats.pendingShipments = statsData.pending_shipments;
+                    this.stats.lowStockAlerts   = statsData.low_stock_alerts;
+
+                    this.orders     = ordersData;
+                    this.warehouses = warehouseData;
+                    this.lowStock   = stockData;
+
+                } catch (err) {
+                    console.error('API fetch failed:', err);
+                    this.apiError = true;
+                } finally {
+                    this.loading = false;
+                }
+            },
+
+            async fetchOrders() {
+                this.loading = true;
+                try {
+                    const res = await fetch(`${API}/orders?limit=50`);
+                    this.orders = await res.json();
+                } catch (err) { console.error(err); }
+                finally { this.loading = false; }
+            },
+
+            async updateOrderStatus(id, newStatus) {
+                if (!confirm(`Are you sure you want to change order ${id} to ${newStatus}?`)) return;
+                this.updatingOrderId = id;
+                try {
+                    const res = await fetch(`${API}/orders/${id.replace('#ORD-', '').replace(/^0+/, '')}/status`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ status: newStatus })
+                    });
+                    if (res.ok) {
+                        await this.fetchOrders();
+                        if (this.currentView === 'overview') await this.fetchAll();
+                    } else { alert('Failed to update status'); }
+                } catch (err) { console.error(err); }
+                finally { this.updatingOrderId = null; }
+            },
+
+            async addProduct() {
+                this.addingProduct = true;
+                try {
+                    const res = await fetch(`${API}/inventory/product`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(this.newProduct)
+                    });
+                    if (res.ok) {
+                        alert('Product Added!');
+                        this.addProductModalOpen = false;
+                        this.newProduct = { name: '', price: '', dimensions: '', weight: '', supplierId: '', warehouses: [{id: 1, stock: 0}, {id: 2, stock: 0}, {id: 3, stock: 0}] };
+                        if (this.currentView === 'inventory') await this.fetchInventory();
+                        if (this.currentView === 'warehouses') await this.fetchWarehouses();
+                        if (this.currentView === 'overview') await this.fetchAll();
+                    } else { alert('Error adding product'); }
+                } catch (err) { console.error(err); }
+                finally { this.addingProduct = false; }
+            },
+
+            async renderCharts() {
+                // Fetch stats data
+                let revData=[], prodData=[], trendsData=[];
+                try {
+                    const [revRes, prodRes, trendsRes] = await Promise.all([
+                        fetch(`${API}/stats/revenue`), fetch(`${API}/stats/top-products`), fetch(`${API}/stats/order-trends`)
+                    ]);
+                    if (revRes.ok) revData = await revRes.json();
+                    if (prodRes.ok) prodData = await prodRes.json();
+                    if (trendsRes.ok) trendsData = await trendsRes.json();
+                } catch (e) { console.error(e); }
+
+                // Revenue Chart
+                if(document.getElementById('revenueChart')) {
+                    new Chart(document.getElementById('revenueChart'), {
+                        type: 'bar',
+                        data: {
+                            labels: revData.map(d => d.date),
+                            datasets: [{ label: 'Revenue (₹)', data: revData.map(d => d.revenue), backgroundColor: '#10b981', borderRadius: 6 }]
+                        },
+                        options: { responsive: true, maintainAspectRatio: false }
+                    });
+                }
+                
+                // Top Products
+                if(document.getElementById('topProductsChart')) {
+                    new Chart(document.getElementById('topProductsChart'), {
+                        type: 'bar',
+                        indexAxis: 'y',
+                        data: {
+                            labels: prodData.map(d => d.name),
+                            datasets: [{ label: 'Units Sold', data: prodData.map(d => d.total_sold), backgroundColor: '#3b82f6', borderRadius: 6 }]
+                        },
+                        options: { responsive: true, maintainAspectRatio: false }
+                    });
+                }
+                
+                // Order Trends
+                if(document.getElementById('orderTrendsChart')) {
+                    new Chart(document.getElementById('orderTrendsChart'), {
+                        type: 'doughnut',
+                        data: {
+                            labels: trendsData.map(d => d.status),
+                            datasets: [{ data: trendsData.map(d => d.count), backgroundColor: ['#f59e0b', '#3b82f6', '#10b981', '#ef4444', '#cbd5e1'] }]
+                        },
+                        options: { responsive: true, maintainAspectRatio: false }
+                    });
+                }
+            },
+
+            async fetchInventory() {
+                this.loading = true;
+                try {
+                    const res = await fetch(`${API}/inventory`);
+                    this.inventory = await res.json();
+                } catch (err) { console.error(err); }
+                finally { this.loading = false; }
+            },
+
+            async fetchWarehouses() {
+                this.loading = true;
+                try {
+                    const res = await fetch(`${API}/warehouse`);
+                    this.warehouses = await res.json();
+                } catch (err) { console.error(err); }
+                finally { this.loading = false; }
+            },
+
+            async fetchSuppliers() {
+                this.loading = true;
+                try {
+                    const res = await fetch(`${API}/suppliers`);
+                    this.suppliers = await res.json();
+                } catch (err) { console.error(err); }
+                finally { this.loading = false; }
+            },
+
+            async fetchShipments() {
+                this.loading = true;
+                try {
+                    const res = await fetch(`${API}/shipments`);
+                    this.shipments = await res.json();
+                } catch (err) { console.error(err); }
+                finally { this.loading = false; }
+            },
+
+            // ── Helpers ──────────────────────────────────────
+            badgeColor(status) {
+                const m = {
+                    Delivered:  'bg-emerald-100 text-emerald-700 border border-emerald-200',
+                    Shipped:    'bg-blue-100 text-blue-700 border border-blue-200',
+                    Processing: 'bg-amber-100 text-amber-700 border border-amber-200',
+                    Pending:    'bg-slate-100 text-slate-600 border border-slate-200',
+                    Cancelled:  'bg-rose-100 text-rose-700 border border-rose-200',
+                };
+                return m[status] || m['Pending'];
+            },
+
+            badgeDot(status) {
+                const m = {
+                    Delivered:  'bg-emerald-500',
+                    Shipped:    'bg-blue-500',
+                    Processing: 'bg-amber-500',
+                    Pending:    'bg-slate-400',
+                    Cancelled:  'bg-rose-500',
+                };
+                return m[status] || m['Pending'];
+            },
+
+            capacityColor(pct) {
+                if (pct >= 80) return 'bg-rose-500';
+                if (pct >= 60) return 'bg-amber-400';
+                return 'bg-primary';
+            }
+        };
+    }
+</script>
+
+<!-- Add Product Modal -->
+<div x-show="addProductModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-dark/60 backdrop-blur-sm" x-cloak>
+    <div @click.away="addProductModalOpen = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50">
+            <h2 class="font-bold text-lg text-dark"><i class="fa-solid fa-box-open text-primary mr-2"></i> Add New Product</h2>
+            <button @click="addProductModalOpen = false" class="text-slate-400 hover:text-rose-500"><i class="fa-solid fa-xmark text-lg"></i></button>
+        </div>
+        <div class="p-6 overflow-y-auto flex-1 space-y-5">
+            <div class="grid grid-cols-2 gap-5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">Product Name</label>
+                    <input x-model="newProduct.name" type="text" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" placeholder="Apple MacBook Pro">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">Retail Price (₹)</label>
+                    <input x-model="newProduct.price" type="number" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" placeholder="0.00">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">Dimensions</label>
+                    <input x-model="newProduct.dimensions" type="text" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary" placeholder="10x10x10 cm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">Weight (kg)</label>
+                    <input x-model="newProduct.weight" type="number" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary" placeholder="1.5">
+                </div>
+            </div>
+            <hr class="border-gray-100">
+            <div>
+                <label class="block text-xs font-bold text-slate-500 mb-2">Initial Stock Levels (per warehouse)</label>
+                <div class="grid grid-cols-3 gap-4">
+                    <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                        <label class="text-xs font-semibold block mb-1">Pune Hub (ID: 1)</label>
+                        <input x-model="newProduct.warehouses[0].stock" type="number" class="w-full border border-gray-200 rounded-lg px-2 py-1 text-sm bg-white" placeholder="0">
+                    </div>
+                    <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                        <label class="text-xs font-semibold block mb-1">Mumbai Central (ID: 2)</label>
+                        <input x-model="newProduct.warehouses[1].stock" type="number" class="w-full border border-gray-200 rounded-lg px-2 py-1 text-sm bg-white" placeholder="0">
+                    </div>
+                    <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                        <label class="text-xs font-semibold block mb-1">Nagpur Wh. (ID: 3)</label>
+                        <input x-model="newProduct.warehouses[2].stock" type="number" class="w-full border border-gray-200 rounded-lg px-2 py-1 text-sm bg-white" placeholder="0">
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-100 bg-gray-50 flex justify-end gap-3">
+            <button @click="addProductModalOpen = false" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-gray-200 transition-colors">Cancel</button>
+            <button @click="addProduct()" :disabled="addingProduct || !newProduct.name || !newProduct.price" class="px-6 py-2 rounded-xl text-sm font-bold bg-primary text-white hover:bg-emerald-600 disabled:opacity-50 transition-colors flex items-center gap-2">
+                <span x-show="addingProduct"><i class="fa-solid fa-spinner fa-spin"></i></span>
+                Save Product
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- API offline banner (shown when backend is unreachable) -->
+<div x-data x-show="$store?.apiError"
+     class="fixed bottom-5 right-5 z-50 bg-rose-600 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-sm font-semibold"
+     x-cloak>
+    <i class="fa-solid fa-circle-xmark text-lg"></i>
+    Backend offline — start the server with <code class="bg-rose-800 px-2 py-0.5 rounded ml-1">node server.js</code>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EMS — Shop</title>
+    <meta name="description" content="EMS E-Commerce Store — Browse products, place orders, and track shipments.">
+
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary:   '#10b981',
+                        secondary: '#3b82f6',
+                        dark:      '#0f172a',
+                        surface:   '#f8fafc',
+                    },
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                }
+            }
+        }
+    </script>
+
+    <!-- Alpine.js -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts — Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        [x-cloak] { display: none !important; }
+        body { font-family: 'Inter', sans-serif; }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+
+        /* Product card hover */
+        .product-card { transition: transform .25s ease, box-shadow .25s ease; }
+        .product-card:hover { transform: translateY(-6px); box-shadow: 0 20px 50px -12px rgba(16,185,129,.18); }
+
+        /* Cart slide in */
+        .cart-panel { transition: transform .35s cubic-bezier(.4,0,.2,1); }
+
+        /* Pulse badge */
+        @keyframes cart-bounce { 0%,100% { transform: scale(1); } 50% { transform: scale(1.3); } }
+        .cart-badge-bounce { animation: cart-bounce .3s ease; }
+
+        /* Toast animation */
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .toast-anim { animation: slideUp .35s ease; }
+
+        /* Gradient text */
+        .gradient-text {
+            background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* Product image placeholder backgrounds */
+        .product-gradient-1  { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .product-gradient-2  { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        .product-gradient-3  { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
+        .product-gradient-4  { background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); }
+        .product-gradient-5  { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); }
+        .product-gradient-6  { background: linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%); }
+        .product-gradient-7  { background: linear-gradient(135deg, #fccb90 0%, #d57eeb 100%); }
+        .product-gradient-8  { background: linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%); }
+        .product-gradient-9  { background: linear-gradient(135deg, #f5576c 0%, #ff9a9e 100%); }
+        .product-gradient-10 { background: linear-gradient(135deg, #667eea 0%, #43e97b 100%); }
+
+        /* Order timeline */
+        .timeline-dot { width: 12px; height: 12px; border-radius: 50%; }
+        .timeline-line { width: 2px; min-height: 24px; }
+    </style>
+</head>
+
+<body class="bg-gray-50 text-slate-800 antialiased selection:bg-emerald-200 selection:text-emerald-900"
+      x-data="store()"
+      x-init="init()">
+
+<!-- ======================== NAVBAR ======================== -->
+<nav class="sticky top-0 z-40 bg-white/80 backdrop-blur-xl border-b border-gray-100 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center justify-between h-16">
+            <!-- Logo -->
+            <a href="#" @click.prevent="currentView = 'shop'" class="flex items-center gap-3">
+                <div class="w-9 h-9 bg-primary rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg shadow-emerald-500/30">EMS</div>
+                <span class="font-extrabold text-dark tracking-tight text-lg">EMS <span class="text-primary">Shop</span></span>
+            </a>
+
+            <!-- Center Nav -->
+            <div x-show="loggedIn" x-cloak class="hidden md:flex items-center gap-1">
+                <button @click="currentView = 'shop'" :class="currentView === 'shop' ? 'bg-emerald-50 text-primary' : 'text-slate-600 hover:bg-gray-50'"
+                        class="px-4 py-2 rounded-xl text-sm font-semibold transition-all">
+                    <i class="fa-solid fa-store mr-1.5"></i>Shop
+                </button>
+                <button @click="currentView = 'orders'; fetchMyOrders()" :class="currentView === 'orders' ? 'bg-emerald-50 text-primary' : 'text-slate-600 hover:bg-gray-50'"
+                        class="px-4 py-2 rounded-xl text-sm font-semibold transition-all">
+                    <i class="fa-solid fa-box mr-1.5"></i>My Orders
+                </button>
+                <button @click="currentView = 'profile'" :class="currentView === 'profile' ? 'bg-emerald-50 text-primary' : 'text-slate-600 hover:bg-gray-50'"
+                        class="px-4 py-2 rounded-xl text-sm font-semibold transition-all">
+                    <i class="fa-regular fa-user mr-1.5"></i>Profile
+                </button>
+            </div>
+
+            <!-- Right side -->
+            <div class="flex items-center gap-3">
+                <!-- Logged-in user -->
+                <div x-show="loggedIn" class="hidden sm:flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-1.5 border border-gray-100">
+                    <i class="fa-regular fa-user text-xs text-slate-400"></i>
+                    <span class="text-xs font-bold text-dark" x-text="userName"></span>
+                    <button @click="logout()" class="ml-1 text-xs text-rose-400 hover:text-rose-600" title="Sign Out"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
+                </div>
+
+                <!-- Cart button -->
+                <button x-show="loggedIn" @click="cartOpen = !cartOpen" class="relative w-10 h-10 flex items-center justify-center rounded-xl bg-dark text-white hover:bg-slate-800 transition-all shadow-md">
+                    <i class="fa-solid fa-bag-shopping text-sm"></i>
+                    <span x-show="cart.length > 0"
+                          x-text="cart.reduce((s,i) => s + i.qty, 0)"
+                          class="absolute -top-1.5 -right-1.5 w-5 h-5 bg-primary text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-lg cart-badge-bounce"></span>
+                </button>
+
+                <!-- Mobile menu -->
+                <button @click="mobileNav = !mobileNav" class="md:hidden w-10 h-10 flex items-center justify-center rounded-xl text-slate-500 hover:bg-gray-100">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile nav dropdown -->
+        <div x-show="mobileNav" x-cloak x-transition class="md:hidden pb-4 space-y-1">
+            <button @click="currentView = 'shop'; mobileNav = false" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold" :class="currentView === 'shop' ? 'bg-emerald-50 text-primary' : 'text-slate-600'">
+                <i class="fa-solid fa-store mr-2"></i>Shop
+            </button>
+            <button @click="currentView = 'orders'; fetchMyOrders(); mobileNav = false" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold" :class="currentView === 'orders' ? 'bg-emerald-50 text-primary' : 'text-slate-600'">
+                <i class="fa-solid fa-box mr-2"></i>My Orders
+            </button>
+            <button @click="currentView = 'profile'; mobileNav = false" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold" :class="currentView === 'profile' ? 'bg-emerald-50 text-primary' : 'text-slate-600'">
+                <i class="fa-regular fa-user mr-2"></i>Profile
+            </button>
+            <!-- Mobile user info -->
+            <div x-show="loggedIn" class="sm:hidden flex items-center justify-between gap-2 bg-gray-50 rounded-xl px-4 py-2.5 border border-gray-100 mt-2">
+                <div class="flex items-center gap-2"><i class="fa-regular fa-user text-xs text-slate-400"></i><span class="text-xs font-bold text-dark" x-text="userName"></span></div>
+                <button @click="logout(); mobileNav = false" class="text-xs text-rose-500 font-semibold">Sign Out</button>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<!-- ======================== CART OVERLAY ======================== -->
+<div x-show="cartOpen" x-cloak
+     x-transition:enter="transition-opacity ease-out duration-200"
+     x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+     x-transition:leave="transition-opacity ease-in duration-150"
+     x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+     class="fixed inset-0 z-50 bg-dark/40 backdrop-blur-sm"
+     @click="cartOpen = false"></div>
+
+<!-- ======================== CART PANEL ======================== -->
+<div :class="cartOpen ? 'translate-x-0' : 'translate-x-full'"
+     class="cart-panel fixed top-0 right-0 z-50 w-full max-w-md h-full bg-white shadow-2xl flex flex-col">
+
+    <!-- Cart header -->
+    <div class="flex items-center justify-between px-6 py-5 border-b border-gray-100">
+        <div class="flex items-center gap-3">
+            <span class="w-10 h-10 bg-dark rounded-xl flex items-center justify-center text-white"><i class="fa-solid fa-bag-shopping"></i></span>
+            <div>
+                <h2 class="font-extrabold text-dark text-lg">Your Cart</h2>
+                <p class="text-xs text-slate-400" x-text="cart.length + ' item(s)'"></p>
+            </div>
+        </div>
+        <button @click="cartOpen = false" class="w-9 h-9 flex items-center justify-center rounded-xl text-slate-400 hover:bg-gray-100 hover:text-dark transition-colors">
+            <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+    </div>
+
+    <!-- Cart items -->
+    <div class="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+        <template x-if="cart.length === 0">
+            <div class="flex flex-col items-center justify-center h-full text-center space-y-4">
+                <div class="w-20 h-20 bg-gray-50 rounded-3xl flex items-center justify-center">
+                    <i class="fa-solid fa-bag-shopping text-3xl text-slate-300"></i>
+                </div>
+                <div>
+                    <p class="font-bold text-dark text-lg">Cart is empty</p>
+                    <p class="text-sm text-slate-400 mt-1">Add some products to get started!</p>
+                </div>
+                <button @click="cartOpen = false; currentView = 'shop'" class="bg-primary text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-emerald-600 transition-colors shadow-lg shadow-emerald-500/25">
+                    Browse Products
+                </button>
+            </div>
+        </template>
+
+        <template x-for="(item, idx) in cart" :key="item.id">
+            <div class="flex items-center gap-4 bg-gray-50 rounded-2xl p-4 border border-gray-100">
+                <!-- Product thumbnail -->
+                <div class="w-14 h-14 flex-shrink-0 rounded-xl overflow-hidden" :class="!item.image ? 'product-gradient-' + ((item.id % 10) || 10) + ' flex items-center justify-center' : ''">
+                    <img x-show="item.image" :src="item.image" :alt="item.name" class="w-full h-full object-cover" loading="lazy">
+                    <i x-show="!item.image" class="fa-solid fa-cube text-white text-lg"></i>
+                </div>
+                <!-- Info -->
+                <div class="flex-1 min-w-0">
+                    <p class="font-bold text-dark text-sm truncate" x-text="item.name"></p>
+                    <p class="text-xs text-slate-400 mt-0.5" x-text="'₹' + item.price.toFixed(2) + ' each'"></p>
+                    <!-- Qty controls -->
+                    <div class="flex items-center gap-2 mt-2">
+                        <button @click="updateQty(idx, -1)" class="w-7 h-7 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-slate-500 hover:bg-gray-50 text-xs transition-colors">
+                            <i class="fa-solid fa-minus"></i>
+                        </button>
+                        <span class="w-8 text-center font-bold text-sm text-dark" x-text="item.qty"></span>
+                        <button @click="updateQty(idx, 1)" class="w-7 h-7 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-slate-500 hover:bg-gray-50 text-xs transition-colors">
+                            <i class="fa-solid fa-plus"></i>
+                        </button>
+                    </div>
+                </div>
+                <!-- Subtotal & remove -->
+                <div class="text-right flex-shrink-0">
+                    <p class="font-extrabold text-dark text-sm" x-text="'₹' + (item.price * item.qty).toFixed(2)"></p>
+                    <button @click="removeFromCart(idx)" class="mt-2 text-xs text-rose-400 hover:text-rose-600 transition-colors font-semibold">
+                        <i class="fa-regular fa-trash-can mr-0.5"></i> Remove
+                    </button>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Cart footer -->
+    <div x-show="cart.length > 0" class="border-t border-gray-100 px-6 py-5 space-y-4 bg-white">
+        <!-- Payment method selector -->
+        <div class="space-y-2">
+            <label class="text-xs font-bold text-slate-400 uppercase tracking-wider">Payment Method</label>
+            <select x-model="paymentMethod" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-semibold text-dark focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+                <option>Credit Card</option>
+                <option>Debit Card</option>
+                <option>UPI</option>
+                <option>PayPal</option>
+                <option>Cash on Delivery</option>
+            </select>
+        </div>
+        <!-- Totals -->
+        <div class="space-y-2">
+            <div class="flex justify-between text-sm"><span class="text-slate-500">Subtotal</span><span class="font-bold text-dark" x-text="'₹' + cartTotal().toFixed(2)"></span></div>
+            <div class="flex justify-between text-sm"><span class="text-slate-500">Shipping</span><span class="font-bold text-emerald-600">Free</span></div>
+            <div class="h-px bg-gray-100 my-1"></div>
+            <div class="flex justify-between text-base"><span class="font-extrabold text-dark">Total</span><span class="font-black text-dark text-lg" x-text="'₹' + cartTotal().toFixed(2)"></span></div>
+        </div>
+        <!-- Checkout button -->
+        <button @click="placeOrder()" :disabled="placing"
+                class="w-full bg-dark hover:bg-slate-800 disabled:bg-slate-300 text-white py-3.5 rounded-xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2">
+            <template x-if="!placing"><span><i class="fa-solid fa-lock mr-1"></i>Place Order</span></template>
+            <template x-if="placing"><span><i class="fa-solid fa-spinner fa-spin mr-1"></i>Processing...</span></template>
+        </button>
+    </div>
+</div>
+
+<!-- ======================== MAIN CONTENT ======================== -->
+<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+    <!-- ======= AUTH VIEW ======= -->
+    <div x-show="currentView === 'auth'" x-cloak class="min-h-[70vh] flex items-center justify-center">
+        <div class="w-full max-w-md">
+            <!-- Auth Header -->
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center text-white font-black text-2xl mx-auto shadow-lg shadow-emerald-500/30 mb-5">EMS</div>
+                <h1 class="text-3xl font-black text-dark" x-text="authMode === 'login' ? 'Welcome Back' : 'Create Account'"></h1>
+                <p class="text-sm text-slate-400 mt-2" x-text="authMode === 'login' ? 'Login with your email to continue shopping' : 'Fill in your details to get started'"></p>
+            </div>
+
+            <!-- Error Alert -->
+            <div x-show="authError" x-cloak x-transition class="mb-4 bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2">
+                <i class="fa-solid fa-circle-exclamation"></i><span x-text="authError"></span>
+            </div>
+
+            <!-- Auth Card -->
+            <div class="bg-white rounded-2xl border border-gray-100 shadow-xl overflow-hidden">
+
+                <!-- LOGIN FORM -->
+                <div x-show="authMode === 'login'" class="p-6 sm:p-8 space-y-5">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wider">Full Name</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none"><i class="fa-regular fa-user text-slate-400 text-sm"></i></div>
+                            <input x-model="loginForm.name" type="text"
+                                   class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-dark placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white transition-all"
+                                   placeholder="Prathmesh Pandao">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wider">Email Address</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none"><i class="fa-regular fa-envelope text-slate-400 text-sm"></i></div>
+                            <input x-model="loginForm.email" type="email" @keydown.enter="loginUser()"
+                                   class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-dark placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white transition-all"
+                                   placeholder="prathmeshpandao1994@gmail.com">
+                        </div>
+                    </div>
+                    <button @click="loginUser()" :disabled="authLoading || !loginForm.email || !loginForm.name"
+                            class="w-full bg-primary hover:bg-emerald-600 disabled:opacity-50 text-white py-3 rounded-xl font-bold text-sm transition-all shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2">
+                        <i x-show="authLoading" class="fa-solid fa-spinner fa-spin"></i>
+                        <span x-text="authLoading ? 'Logging in...' : 'Login'"></span>
+                    </button>
+                    <p class="text-center text-sm text-slate-500">Don't have an account? <button @click="authMode = 'signup'; authError = ''" class="text-primary font-bold hover:underline">Sign Up</button></p>
+                </div>
+
+                <!-- SIGNUP FORM -->
+                <div x-show="authMode === 'signup'" class="p-6 sm:p-8 space-y-4">
+                    <div class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">First Name *</label>
+                            <input x-model="signupForm.firstName" type="text" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white" placeholder="Prathmesh">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Middle Name</label>
+                            <input x-model="signupForm.middleName" type="text" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white" placeholder="—">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Last Name *</label>
+                            <input x-model="signupForm.lastName" type="text" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white" placeholder="Pandao">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Email *</label>
+                        <input x-model="signupForm.email" type="email" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white" placeholder="prathmeshpandao1994@gmail.com">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Age *</label>
+                            <input x-model="signupForm.age" type="number" min="18" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white" placeholder="25">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Phone *</label>
+                            <input x-model="signupForm.phone" type="text" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white" placeholder="+91-98765-43210">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Street Address</label>
+                        <input x-model="signupForm.street" type="text" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white" placeholder="123 Main Street">
+                    </div>
+                    <div class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">City</label>
+                            <input x-model="signupForm.city" type="text" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white" placeholder="Pune">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">State</label>
+                            <input x-model="signupForm.state" type="text" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white" placeholder="MH">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">ZIP Code</label>
+                            <input x-model="signupForm.zipCode" type="text" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white" placeholder="411001">
+                        </div>
+                    </div>
+                    <button @click="signupUser()" :disabled="authLoading || !signupForm.firstName || !signupForm.lastName || !signupForm.email || !signupForm.age || !signupForm.phone"
+                            class="w-full bg-dark hover:bg-slate-800 disabled:opacity-50 text-white py-3 rounded-xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2">
+                        <i x-show="authLoading" class="fa-solid fa-spinner fa-spin"></i>
+                        <span x-text="authLoading ? 'Creating Account...' : 'Create Account'"></span>
+                    </button>
+                    <p class="text-center text-sm text-slate-500">Already have an account? <button @click="authMode = 'login'; authError = ''" class="text-primary font-bold hover:underline">Login</button></p>
+                </div>
+            </div>
+
+            <!-- Back to landing link -->
+            <div class="mt-6 text-center">
+                <a href="index_old.html" class="text-xs text-slate-400 hover:text-slate-600 transition-colors font-semibold"><i class="fa-solid fa-arrow-left mr-1"></i> Back to Landing Page</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======= SHOP VIEW ======= -->
+    <div x-show="currentView === 'shop'" x-cloak>
+        <!-- Hero Banner -->
+        <div class="relative overflow-hidden bg-gradient-to-br from-dark via-slate-900 to-slate-800 rounded-3xl p-8 sm:p-12 mb-10 shadow-2xl">
+            <div class="absolute inset-0 opacity-10">
+                <div class="absolute -right-20 -top-20 w-80 h-80 bg-primary rounded-full blur-3xl"></div>
+                <div class="absolute -left-20 -bottom-20 w-60 h-60 bg-secondary rounded-full blur-3xl"></div>
+            </div>
+            <div class="relative z-10">
+                <p class="text-emerald-400 text-xs font-bold uppercase tracking-widest mb-3"><i class="fa-solid fa-bolt mr-1"></i> Premium Tech Store</p>
+                <h1 class="text-3xl sm:text-5xl font-black text-white leading-tight">Discover <span class="gradient-text">Premium</span><br>Tech Products</h1>
+                <p class="text-slate-400 mt-4 max-w-lg text-sm sm:text-base">Browse our curated collection of cutting-edge electronics, peripherals, and office essentials. All backed by our quality guarantee.</p>
+                <div class="flex items-center gap-4 mt-6">
+                    <span class="flex items-center gap-2 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-full"><i class="fa-solid fa-truck-fast"></i> Free Shipping</span>
+                    <span class="flex items-center gap-2 text-xs font-bold text-blue-400 bg-blue-500/10 px-3 py-1.5 rounded-full"><i class="fa-solid fa-shield-halved"></i> Secure Payments</span>
+                    <span class="hidden sm:flex items-center gap-2 text-xs font-bold text-purple-400 bg-purple-500/10 px-3 py-1.5 rounded-full"><i class="fa-solid fa-rotate-left"></i> Easy Returns</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Product Count & Filter -->
+        <div class="flex items-center justify-between mb-6">
+            <div>
+                <h2 class="text-xl font-extrabold text-dark">All Products</h2>
+                <p class="text-sm text-slate-400 mt-0.5" x-text="products.length + ' products available'"></p>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-slate-400 uppercase">Sort:</span>
+                <select x-model="sortBy" @change="sortProducts()" class="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-dark focus:outline-none focus:ring-2 focus:ring-primary/30">
+                    <option value="name">Name A-Z</option>
+                    <option value="price-low">Price: Low → High</option>
+                    <option value="price-high">Price: High → Low</option>
+                    <option value="stock">Stock Level</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Product Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <template x-for="product in products" :key="product.id">
+                <div class="product-card bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden group">
+                    <!-- Product Image Area -->
+                    <div class="h-48 relative overflow-hidden bg-gray-100">
+                        <!-- Real image -->
+                        <img x-show="product.image" :src="product.image" :alt="product.name"
+                             class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                             loading="lazy"
+                             @error="$event.target.style.display='none'; $event.target.nextElementSibling.style.display='flex'">
+                        <!-- Fallback gradient -->
+                        <div x-show="!product.image" :class="'product-gradient-' + ((product.id % 10) || 10)"
+                             class="w-full h-full flex items-center justify-center">
+                            <i class="fa-solid fa-cube text-white/40 text-6xl"></i>
+                        </div>
+                        <!-- Stock badge -->
+                        <span x-show="product.stock <= 10 && product.stock > 0"
+                              class="absolute top-3 right-3 bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow z-10">
+                            Low Stock
+                        </span>
+                        <span x-show="product.stock === 0"
+                              class="absolute top-3 right-3 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow z-10">
+                            Sold Out
+                        </span>
+                    </div>
+                    <!-- Product Info -->
+                    <div class="p-5 space-y-3">
+                        <div>
+                            <h3 class="font-bold text-dark text-sm leading-tight" x-text="product.name"></h3>
+                            <p class="text-[11px] text-slate-400 mt-1" x-text="product.dimensions || 'Standard size'"></p>
+                        </div>
+                        <div class="flex items-end justify-between">
+                            <div>
+                                <p class="text-2xl font-black text-dark" x-text="'₹' + product.price.toFixed(2)"></p>
+                                <p class="text-[11px] font-semibold mt-0.5" :class="product.stock > 10 ? 'text-emerald-500' : product.stock > 0 ? 'text-amber-500' : 'text-rose-500'"
+                                   x-text="product.stock > 0 ? product.stock + ' in stock' : 'Out of stock'"></p>
+                            </div>
+                            <button @click="addToCart(product)" :disabled="product.stock === 0"
+                                    class="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-lg transition-all hover:-translate-y-0.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+                                    :class="product.stock > 0 ? 'bg-primary hover:bg-emerald-600 shadow-emerald-500/25' : 'bg-slate-300'">
+                                <i class="fa-solid fa-plus text-sm"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        <!-- Loading State -->
+        <div x-show="loading" class="flex flex-col items-center justify-center py-20">
+            <i class="fa-solid fa-spinner fa-spin text-3xl text-primary mb-4"></i>
+            <p class="text-sm text-slate-400 font-semibold">Loading products...</p>
+        </div>
+    </div>
+
+    <!-- ======= ORDERS VIEW ======= -->
+    <div x-show="currentView === 'orders'" x-cloak>
+        <div class="flex items-center justify-between mb-8">
+            <div>
+                <h1 class="text-2xl font-black text-dark flex items-center gap-3">
+                    <span class="w-1.5 h-8 bg-primary rounded-full"></span>
+                    My Orders
+                </h1>
+                <p class="text-sm text-slate-400 mt-1">Track your purchases and shipments</p>
+            </div>
+            <button @click="fetchMyOrders()" class="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-gray-50 transition-colors">
+                <i class="fa-solid fa-arrows-rotate"></i> Refresh
+            </button>
+        </div>
+
+        <!-- No orders -->
+        <template x-if="myOrders.length === 0 && !loading">
+            <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-16 text-center">
+                <div class="w-20 h-20 bg-gray-50 rounded-3xl flex items-center justify-center mx-auto mb-4">
+                    <i class="fa-solid fa-box-open text-3xl text-slate-300"></i>
+                </div>
+                <h3 class="font-bold text-dark text-lg">No orders yet</h3>
+                <p class="text-sm text-slate-400 mt-1">Start shopping to see your orders here!</p>
+                <button @click="currentView = 'shop'" class="mt-5 bg-primary text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-emerald-600 transition-colors shadow-lg shadow-emerald-500/25">
+                    <i class="fa-solid fa-store mr-1.5"></i> Browse Products
+                </button>
+            </div>
+        </template>
+
+        <!-- Order Cards -->
+        <div class="space-y-5">
+            <template x-for="order in myOrders" :key="order.id">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                    <!-- Order header -->
+                    <div class="px-6 py-4 border-b border-gray-50 flex flex-wrap items-center justify-between gap-4 bg-gray-50/50">
+                        <div class="flex items-center gap-6">
+                            <div>
+                                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Order</p>
+                                <p class="font-extrabold text-dark" x-text="order.id"></p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Date</p>
+                                <p class="font-semibold text-sm text-slate-700" x-text="order.date"></p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total</p>
+                                <p class="font-extrabold text-dark" x-text="order.total"></p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span :class="orderBadge(order.status)" class="px-3 py-1 rounded-full text-xs font-semibold" x-text="order.status"></span>
+                        </div>
+                    </div>
+                    <!-- Order items -->
+                    <div class="px-6 py-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            <template x-for="item in order.items" :key="item.name">
+                                <div class="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
+                                    <div class="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center text-primary flex-shrink-0">
+                                        <i class="fa-solid fa-cube text-sm"></i>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <p class="font-semibold text-dark text-sm truncate" x-text="item.name"></p>
+                                        <p class="text-xs text-slate-400" x-text="'Qty: ' + item.qty + '  ·  ₹' + item.price.toFixed(2)"></p>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                    <!-- Shipping info -->
+                    <div class="px-6 py-4 border-t border-gray-50 bg-gray-50/30 flex flex-wrap items-center gap-6 text-xs">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-credit-card text-slate-400"></i>
+                            <span class="text-slate-500" x-text="order.paymentMethod"></span>
+                            <span :class="order.paymentStatus === 'Success' ? 'text-emerald-600 bg-emerald-50' : 'text-amber-600 bg-amber-50'" class="px-2 py-0.5 rounded-full font-bold" x-text="order.paymentStatus"></span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-truck text-slate-400"></i>
+                            <span class="text-slate-500" x-text="order.carrier"></span>
+                        </div>
+                        <div x-show="order.tracking !== '—'" class="flex items-center gap-2">
+                            <i class="fa-solid fa-barcode text-slate-400"></i>
+                            <span class="font-mono font-bold text-primary" x-text="order.tracking"></span>
+                        </div>
+                        <div x-show="order.eta !== '—'" class="flex items-center gap-2">
+                            <i class="fa-regular fa-calendar text-slate-400"></i>
+                            <span class="text-slate-500">ETA: <strong class="text-dark" x-text="order.eta"></strong></span>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        <!-- Loading -->
+        <div x-show="loading" class="flex flex-col items-center justify-center py-20">
+            <i class="fa-solid fa-spinner fa-spin text-3xl text-primary mb-4"></i>
+            <p class="text-sm text-slate-400 font-semibold">Fetching your orders...</p>
+        </div>
+    </div>
+
+    <!-- ======= PROFILE VIEW ======= -->
+    <div x-show="currentView === 'profile'" x-cloak>
+        <div class="max-w-2xl mx-auto">
+            <h1 class="text-2xl font-black text-dark flex items-center gap-3 mb-8">
+                <span class="w-1.5 h-8 bg-primary rounded-full"></span>
+                My Profile
+            </h1>
+
+            <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                <!-- Profile header -->
+                <div class="bg-gradient-to-br from-dark via-slate-900 to-slate-800 p-8 text-center relative overflow-hidden">
+                    <div class="absolute inset-0 opacity-10">
+                        <div class="absolute right-10 top-0 w-40 h-40 bg-primary rounded-full blur-3xl"></div>
+                    </div>
+                    <div class="relative z-10">
+                        <div class="w-20 h-20 bg-primary rounded-2xl flex items-center justify-center text-white text-2xl font-black mx-auto shadow-lg shadow-emerald-500/30"
+                             x-text="userProfile.name ? userProfile.name.charAt(0) : '?'"></div>
+                        <h2 class="text-white font-extrabold text-xl mt-4" x-text="userProfile.name || 'Loading...'"></h2>
+                        <p class="text-slate-400 text-sm mt-1" x-text="userProfile.email || ''"></p>
+                    </div>
+                </div>
+                <!-- Profile details -->
+                <div class="p-6 space-y-5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                        <div class="bg-gray-50 rounded-xl p-4 border border-gray-100">
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Full Name</p>
+                            <p class="font-bold text-dark" x-text="userProfile.name || '—'"></p>
+                        </div>
+                        <div class="bg-gray-50 rounded-xl p-4 border border-gray-100">
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Email</p>
+                            <p class="font-bold text-dark" x-text="userProfile.email || '—'"></p>
+                        </div>
+                        <div class="bg-gray-50 rounded-xl p-4 border border-gray-100">
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Phone</p>
+                            <p class="font-bold text-dark" x-text="userProfile.phones || '—'"></p>
+                        </div>
+                        <div class="bg-gray-50 rounded-xl p-4 border border-gray-100">
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Age</p>
+                            <p class="font-bold text-dark" x-text="userProfile.age || '—'"></p>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 rounded-xl p-4 border border-gray-100">
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Shipping Address</p>
+                        <p class="font-bold text-dark" x-text="userProfile.address || '—'"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="mt-6 grid grid-cols-2 gap-4">
+                <button @click="currentView = 'orders'; fetchMyOrders()" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 text-left hover:border-primary/30 hover:shadow-md transition-all group">
+                    <div class="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-secondary mb-3 group-hover:scale-110 transition-transform">
+                        <i class="fa-solid fa-box"></i>
+                    </div>
+                    <p class="font-bold text-dark text-sm">My Orders</p>
+                    <p class="text-xs text-slate-400 mt-0.5">View order history</p>
+                </button>
+                <button @click="currentView = 'shop'" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 text-left hover:border-primary/30 hover:shadow-md transition-all group">
+                    <div class="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center text-primary mb-3 group-hover:scale-110 transition-transform">
+                        <i class="fa-solid fa-store"></i>
+                    </div>
+                    <p class="font-bold text-dark text-sm">Continue Shopping</p>
+                    <p class="text-xs text-slate-400 mt-0.5">Browse products</p>
+                </button>
+            </div>
+
+            <!-- Back to landing -->
+            <div class="mt-6 text-center">
+                <button @click="logout()" class="text-sm font-semibold text-rose-500 hover:text-rose-600 transition-colors">
+                    <i class="fa-solid fa-arrow-right-from-bracket mr-1"></i> Sign Out
+                </button>
+            </div>
+        </div>
+    </div>
+
+</main>
+
+<!-- ======================== TOAST NOTIFICATION ======================== -->
+<div x-show="toast.show" x-cloak
+     x-transition:enter="transition ease-out duration-300"
+     x-transition:enter-start="opacity-0 translate-y-4"
+     x-transition:enter-end="opacity-100 translate-y-0"
+     x-transition:leave="transition ease-in duration-200"
+     x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0 translate-y-4"
+     class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 toast-anim">
+    <div :class="toast.type === 'success' ? 'bg-dark' : 'bg-rose-600'" class="text-white px-6 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 text-sm font-semibold">
+        <i :class="toast.type === 'success' ? 'fa-solid fa-circle-check text-primary' : 'fa-solid fa-circle-xmark'" class="text-lg"></i>
+        <span x-text="toast.message"></span>
+    </div>
+</div>
+
+<!-- ======================== FOOTER ======================== -->
+<footer class="mt-16 border-t border-gray-100 bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white font-black text-xs">EMS</div>
+            <span class="text-sm text-slate-400">© 2026 EMS — E-Commerce Management System</span>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-slate-400">
+            <a href="dashboard.html" class="hover:text-primary transition-colors font-semibold">Admin Dashboard</a>
+            <span>·</span>
+            <a href="index_old.html" class="hover:text-primary transition-colors font-semibold">Landing Page</a>
+        </div>
+    </div>
+</footer>
+
+
+<script>
+const API = 'http://localhost:3000/api';
+
+function store() {
+    return {
+        // UI
+        currentView:    'auth',
+        authMode:       'login',   // 'login' or 'signup'
+        loggedIn:       false,
+        cartOpen:       false,
+        mobileNav:      false,
+        loading:        false,
+        placing:        false,
+        authLoading:    false,
+        authError:      '',
+
+        // Auth form data
+        loginForm:  { name: '', email: '' },
+        signupForm: { firstName: '', middleName: '', lastName: '', email: '', age: '', phone: '', street: '', city: '', state: '', zipCode: '' },
+
+        // User
+        userId: null,
+        userName: '',
+
+        // Data
+        products:      [],
+        cart:          [],
+        myOrders:      [],
+        userProfile:   {},
+        sortBy:        'name',
+        paymentMethod: 'Credit Card',
+
+        // Toast
+        toast: { show: false, message: '', type: 'success' },
+
+        // ── Init ─────────────────────────────────────
+        async init() {
+            // Check if user was previously logged in (sessionStorage)
+            const savedId   = sessionStorage.getItem('ems_userId');
+            const savedName = sessionStorage.getItem('ems_userName');
+            if (savedId && savedName) {
+                this.userId   = parseInt(savedId);
+                this.userName = savedName;
+                this.loggedIn = true;
+                this.currentView = 'shop';
+                await this.fetchProducts();
+                await this.fetchUserProfile();
+            }
+        },
+
+        // ── Auth ─────────────────────────────────────
+        async loginUser() {
+            this.authError   = '';
+            this.authLoading = true;
+            try {
+                const res = await fetch(`${API}/customer/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: this.loginForm.name, email: this.loginForm.email }),
+                });
+                const data = await res.json();
+                if (!res.ok) { this.authError = data.error; return; }
+                this.userId   = data.id;
+                this.userName = data.name;
+                this.loggedIn = true;
+                sessionStorage.setItem('ems_userId', data.id);
+                sessionStorage.setItem('ems_userName', data.name);
+                this.currentView = 'shop';
+                this.userProfile = data;
+                await this.fetchProducts();
+                this.showToast(`Welcome back, ${data.name}!`, 'success');
+            } catch (err) {
+                this.authError = 'Cannot reach server. Is the backend running?';
+            } finally { this.authLoading = false; }
+        },
+
+        async signupUser() {
+            this.authError   = '';
+            this.authLoading = true;
+            try {
+                const res = await fetch(`${API}/customer/signup`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.signupForm),
+                });
+                const data = await res.json();
+                if (!res.ok) { this.authError = data.error; return; }
+                this.userId   = data.id;
+                this.userName = data.name;
+                this.loggedIn = true;
+                sessionStorage.setItem('ems_userId', data.id);
+                sessionStorage.setItem('ems_userName', data.name);
+                this.currentView = 'shop';
+                await this.fetchProducts();
+                await this.fetchUserProfile();
+                this.showToast(`Welcome, ${data.name}! Account created.`, 'success');
+            } catch (err) {
+                this.authError = 'Cannot reach server. Is the backend running?';
+            } finally { this.authLoading = false; }
+        },
+
+        logout() {
+            this.loggedIn = false;
+            this.userId = null;
+            this.userName = '';
+            this.cart = [];
+            this.myOrders = [];
+            this.userProfile = {};
+            this.currentView = 'auth';
+            this.authMode = 'login';
+            this.loginForm = { name: '', email: '' };
+            this.authError = '';
+            sessionStorage.removeItem('ems_userId');
+            sessionStorage.removeItem('ems_userName');
+        },
+
+        // ── Products ─────────────────────────────────
+        async fetchProducts() {
+            this.loading = true;
+            try {
+                const res = await fetch(`${API}/customer/products`);
+                this.products = await res.json();
+                this.sortProducts();
+            } catch (err) {
+                console.error('Failed to fetch products:', err);
+                this.showToast('Failed to load products. Is the backend running?', 'error');
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        sortProducts() {
+            switch (this.sortBy) {
+                case 'name':       this.products.sort((a,b) => a.name.localeCompare(b.name)); break;
+                case 'price-low':  this.products.sort((a,b) => a.price - b.price); break;
+                case 'price-high': this.products.sort((a,b) => b.price - a.price); break;
+                case 'stock':      this.products.sort((a,b) => a.stock - b.stock); break;
+            }
+        },
+
+        // ── Cart ─────────────────────────────────────
+        addToCart(product) {
+            const existing = this.cart.find(i => i.id === product.id);
+            if (existing) {
+                if (existing.qty < product.stock) {
+                    existing.qty++;
+                    this.showToast(`Added another ${product.name}`, 'success');
+                } else {
+                    this.showToast('Maximum stock reached', 'error');
+                }
+            } else {
+                this.cart.push({
+                    id:       product.id,
+                    name:     product.name,
+                    price:    product.price,
+                    image:    product.image || null,
+                    qty:      1,
+                    maxStock: product.stock,
+                });
+                this.showToast(`${product.name} added to cart!`, 'success');
+            }
+        },
+
+        updateQty(idx, delta) {
+            const item = this.cart[idx];
+            const newQty = item.qty + delta;
+            if (newQty <= 0) {
+                this.removeFromCart(idx);
+            } else if (newQty <= item.maxStock) {
+                item.qty = newQty;
+            } else {
+                this.showToast('Maximum stock reached', 'error');
+            }
+        },
+
+        removeFromCart(idx) {
+            this.cart.splice(idx, 1);
+        },
+
+        cartTotal() {
+            return this.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+        },
+
+        // ── Place Order ──────────────────────────────
+        async placeOrder() {
+            if (this.cart.length === 0) return;
+            this.placing = true;
+
+            try {
+                const res = await fetch(`${API}/customer/cart`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userId:        parseInt(this.userId),
+                        items:         this.cart.map(i => ({ productId: i.id, qty: i.qty })),
+                        paymentMethod: this.paymentMethod,
+                    }),
+                });
+
+                const data = await res.json();
+
+                if (res.ok) {
+                    this.showToast(`Order ${data.orderId} placed! Total: ${data.total}`, 'success');
+                    this.cart     = [];
+                    this.cartOpen = false;
+                    // Refresh products to reflect updated stock
+                    await this.fetchProducts();
+                } else {
+                    this.showToast(data.error || 'Order failed', 'error');
+                }
+            } catch (err) {
+                console.error('Order failed:', err);
+                this.showToast('Failed to place order. Check backend.', 'error');
+            } finally {
+                this.placing = false;
+            }
+        },
+
+        // ── My Orders ────────────────────────────────
+        async fetchMyOrders() {
+            this.loading = true;
+            try {
+                const res = await fetch(`${API}/customer/orders/${this.userId}`);
+                this.myOrders = await res.json();
+            } catch (err) {
+                console.error('Failed to fetch orders:', err);
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        // ── User Profile ─────────────────────────────
+        async fetchUserProfile() {
+            try {
+                const res = await fetch(`${API}/customer/user/${this.userId}`);
+                this.userProfile = await res.json();
+            } catch (err) {
+                console.error('Failed to fetch profile:', err);
+            }
+        },
+
+
+        // ── Helpers ──────────────────────────────────
+        orderBadge(status) {
+            const m = {
+                Delivered:  'bg-emerald-100 text-emerald-700',
+                Shipped:    'bg-blue-100 text-blue-700',
+                Processing: 'bg-amber-100 text-amber-700',
+                Pending:    'bg-slate-100 text-slate-600',
+                Cancelled:  'bg-rose-100 text-rose-700',
+            };
+            return m[status] || m['Pending'];
+        },
+
+        showToast(message, type = 'success') {
+            this.toast = { show: true, message, type };
+            setTimeout(() => { this.toast.show = false; }, 3500);
+        },
+    };
+}
+</script>
+
+</body>
+</html>
